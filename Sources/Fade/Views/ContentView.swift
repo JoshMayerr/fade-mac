@@ -20,7 +20,7 @@ struct ContentView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .background(.background)
+        .background(FadeBrand.background)
         .sheet(isPresented: Binding(
             get: { selectedScheduleID != nil },
             set: { isPresented in
@@ -48,13 +48,12 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Fade")
-                    .font(.system(size: 44, weight: .bold))
+                FadeLogoView(height: 48)
                 Text(currentTime)
-                    .font(.system(size: 18, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .font(FadeBrand.ibmPlexMono(size: 12))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.6))
             }
 
             Spacer()
@@ -68,8 +67,9 @@ struct ContentView: View {
                     .frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
-            .background(.orange.opacity(0.16), in: Circle())
-            .foregroundStyle(.orange)
+            .background(FadeBrand.surface, in: Circle())
+            .foregroundStyle(FadeBrand.accent)
+            .shadow(color: FadeBrand.primary.opacity(0.10), radius: 12, x: 0, y: 6)
             .help("Add Schedule")
         }
     }
@@ -121,10 +121,12 @@ private struct SystemStatePanel: View {
                 StateGlyph(kind: overallKind)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(primaryText)
-                        .font(.system(size: 21, weight: .semibold))
+                    Text(primaryText.lowercased())
+                        .font(FadeBrand.ibmPlexMono(size: 17, weight: .bold))
+                        .foregroundStyle(FadeBrand.primary)
                     Text(secondaryText)
-                        .foregroundStyle(.secondary)
+                        .font(FadeBrand.ibmPlexMono(size: 12))
+                        .foregroundStyle(FadeBrand.primary.opacity(0.62))
                         .lineLimit(2)
                 }
 
@@ -146,16 +148,18 @@ private struct SystemStatePanel: View {
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(.plain)
-                .background(.quaternary, in: Circle())
+                .background(FadeBrand.primary.opacity(0.08), in: Circle())
+                .foregroundStyle(FadeBrand.accent)
                 .help("Refresh and Apply")
             }
         }
         .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(FadeBrand.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(.quaternary)
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(FadeBrand.primary.opacity(0.16))
         }
+        .shadow(color: FadeBrand.primary.opacity(0.08), radius: 18, x: 0, y: 10)
     }
 
     private var activeDomains: [String] {
@@ -253,11 +257,11 @@ private struct StateGlyph: View {
     private var color: Color {
         switch kind {
         case .loading:
-            return .orange
+            return FadeBrand.accent
         case .success:
-            return .green
+            return FadeBrand.success
         case .active:
-            return .orange
+            return FadeBrand.accent
         case .error:
             return .red
         }
@@ -275,20 +279,23 @@ private struct ScheduleRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text(schedule.name)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(FadeBrand.ibmPlexMono(size: 13, weight: .bold))
+                        .foregroundStyle(FadeBrand.primary)
                     if schedule.shouldBlock(at: now) {
                         Text("ON")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.orange)
+                            .font(FadeBrand.ibmPlexMono(size: 10, weight: .bold))
+                            .foregroundStyle(FadeBrand.accent)
                     }
                 }
 
                 Text("\(schedule.start.label) - \(schedule.end.label)")
-                    .font(.system(size: 32, weight: .medium, design: .rounded))
+                    .font(FadeBrand.joshThick(size: 34))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.9))
                     .monospacedDigit()
 
                 Text(schedule.domainsText.components(separatedBy: .newlines).filter { $0.isEmpty == false }.joined(separator: ", "))
-                    .foregroundStyle(.secondary)
+                    .font(FadeBrand.ibmPlexMono(size: 12))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.55))
                     .lineLimit(1)
             }
 
@@ -303,21 +310,22 @@ private struct ScheduleRow: View {
                 .toggleStyle(.switch)
 
                 Text(FadeFormatters.duration(schedule.streakInterval(now: now)))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(FadeBrand.ibmPlexMono(size: 11, weight: .bold))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.55))
             }
         }
         .padding(18)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(schedule.shouldBlock(at: now) ? FadeBrand.accent.opacity(0.06) : FadeBrand.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 8))
         .overlay {
             if schedule.shouldBlock(at: now) {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(.orange.opacity(0.45))
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(FadeBrand.accent.opacity(0.42))
             } else {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(.quaternary)
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(FadeBrand.primary.opacity(0.14))
             }
         }
+        .shadow(color: FadeBrand.primary.opacity(0.06), radius: 14, x: 0, y: 8)
         .contextMenu {
             Button("Edit", action: editAction)
             Button("Delete", role: .destructive, action: deleteAction)
@@ -332,15 +340,21 @@ private struct EmptySchedulePanel: View {
     var body: some View {
         VStack(spacing: 12) {
             StateGlyph(kind: .success)
-            Text("No schedules")
-                .font(.title3.weight(.semibold))
+            Text("no schedules")
+                .font(FadeBrand.ibmPlexMono(size: 16, weight: .bold))
+                .foregroundStyle(FadeBrand.primary)
             Button("Add Schedule", action: addAction)
                 .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .font(FadeBrand.ibmPlexMono(size: 13, weight: .bold))
+                .tint(FadeBrand.accent)
         }
         .frame(maxWidth: .infinity)
         .padding(36)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(FadeBrand.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(FadeBrand.primary.opacity(0.14))
+        }
     }
 }
 
@@ -351,11 +365,13 @@ private struct ScheduleEditSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
-                Text("Edit Schedule")
-                    .font(.title2.weight(.semibold))
+                Text("edit schedule")
+                    .font(FadeBrand.ibmPlexMono(size: 18, weight: .bold))
+                    .foregroundStyle(FadeBrand.primary)
                 Spacer()
                 Button("Done", action: doneAction)
                     .keyboardShortcut(.defaultAction)
+                    .tint(FadeBrand.accent)
             }
 
             TextField("Name", text: $schedule.name)
@@ -363,15 +379,16 @@ private struct ScheduleEditSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Domains")
-                    .font(.headline)
+                    .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.72))
                 TextEditor(text: $schedule.domainsText)
-                    .font(.system(.body, design: .monospaced))
+                    .font(FadeBrand.ibmPlexMono(size: 13))
                     .frame(height: 110)
                     .scrollContentBackground(.hidden)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .background(FadeBrand.surface, in: RoundedRectangle(cornerRadius: 8))
                     .overlay {
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(.quaternary)
+                            .stroke(FadeBrand.primary.opacity(0.16))
                     }
             }
 
@@ -382,7 +399,8 @@ private struct ScheduleEditSheet: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("Days")
-                    .font(.headline)
+                    .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.72))
                 HStack(spacing: 8) {
                     ForEach(Weekday.allCases) { day in
                         Toggle(day.shortLabel, isOn: Binding(
@@ -404,6 +422,7 @@ private struct ScheduleEditSheet: View {
         }
         .padding(24)
         .frame(width: 560, height: 460)
+        .background(FadeBrand.background)
     }
 }
 
@@ -414,21 +433,25 @@ private struct TimeStepper: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.headline)
+                .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
+                .foregroundStyle(FadeBrand.primary.opacity(0.72))
             HStack(spacing: 8) {
                 Stepper(value: $time.hour, in: 0...23) {
                     Text("\(time.hour.formatted(.number.precision(.integerLength(2))))")
+                        .font(FadeBrand.ibmPlexMono(size: 13))
                         .monospacedDigit()
                         .frame(width: 28, alignment: .trailing)
                 }
                 Text(":")
                 Stepper(value: $time.minute, in: 0...59, step: 5) {
                     Text("\(time.minute.formatted(.number.precision(.integerLength(2))))")
+                        .font(FadeBrand.ibmPlexMono(size: 13))
                         .monospacedDigit()
                         .frame(width: 28, alignment: .trailing)
                 }
                 Text(time.label)
-                    .foregroundStyle(.secondary)
+                    .font(FadeBrand.ibmPlexMono(size: 12))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.56))
                     .frame(width: 74, alignment: .leading)
             }
         }

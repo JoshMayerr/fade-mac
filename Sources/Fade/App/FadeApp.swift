@@ -4,6 +4,9 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        if let icon = FadeBrand.appIcon {
+            NSApp.applicationIconImage = icon
+        }
     }
 }
 
@@ -12,6 +15,10 @@ struct FadeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = ScheduleStore()
     private let blocker = HostsBlocker()
+
+    init() {
+        FadeBrand.registerFonts()
+    }
 
     var body: some Scene {
         WindowGroup("Fade", id: "main") {
@@ -42,8 +49,14 @@ struct FadeApp: App {
             SettingsView(blocker: blocker)
         }
 
-        MenuBarExtra("Fade", systemImage: menuBarIconName) {
+        MenuBarExtra {
             MenuBarView(store: store, blocker: blocker)
+        } label: {
+            if let icon = FadeBrand.menuBarIcon {
+                Image(nsImage: icon)
+            } else {
+                Image(systemName: menuBarIconName)
+            }
         }
     }
 
@@ -68,8 +81,10 @@ private struct MenuBarView: View {
 
     var body: some View {
         Button("Open Fade") {
-            openWindow(id: "main")
-            NSApp.activate(ignoringOtherApps: true)
+            if Self.openExistingMainWindow() == false {
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
         }
 
         Divider()
@@ -122,5 +137,18 @@ private struct MenuBarView: View {
             return "arrow.triangle.2.circlepath"
         }
         return activeDomains.isEmpty ? "checkmark.circle" : "lock.fill"
+    }
+
+    private static func openExistingMainWindow() -> Bool {
+        guard let window = NSApp.windows.first(where: { $0.title == "Fade" }) else {
+            return false
+        }
+
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return true
     }
 }

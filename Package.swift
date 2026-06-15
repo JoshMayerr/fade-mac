@@ -13,7 +13,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Fade",
-            path: "Sources/Fade"
+            path: "Sources/Fade",
+            resources: [
+                .process("Resources")
+            ]
         )
     ]
 )

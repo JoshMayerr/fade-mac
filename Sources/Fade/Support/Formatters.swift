@@ -22,4 +22,12 @@ enum FadeFormatters {
         }
         return "\(minutes)m"
     }
+
+    static func timer(_ interval: TimeInterval) -> String {
+        let seconds = max(0, Int(interval))
+        let hours = seconds / 3_600
+        let minutes = (seconds % 3_600) / 60
+        let remainingSeconds = seconds % 60
+        return String(format: "%02d:%02d:%02d", hours, minutes, remainingSeconds)
+    }
 }

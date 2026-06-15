@@ -6,15 +6,23 @@ struct ContentView: View {
 
     @State private var now = Date()
     @State private var selectedScheduleID: UUID?
+    @State private var lastReconcileMinute = Calendar.current.component(.minute, from: Date())
 
-    private let timer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        let snapshot = scheduleSnapshot
+
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 18) {
                 header
-                SystemStatePanel(store: store, blocker: blocker, now: now)
+                FocusTimerPanel(schedule: snapshot.shortestActiveSchedule, now: now)
                 scheduleList
+                SystemStatusFooter(
+                    store: store,
+                    blocker: blocker,
+                    activeDomains: snapshot.activeDomains
+                )
             }
             .padding(32)
             .frame(maxWidth: 820, alignment: .leading)
@@ -37,9 +45,13 @@ struct ContentView: View {
         }
         .onReceive(timer) { value in
             now = value
-            Task {
-                _ = await store.refreshFromDiskIfChanged()
-                await blocker.reconcile(with: store.schedules, now: value)
+            let minute = Calendar.current.component(.minute, from: value)
+            if minute != lastReconcileMinute {
+                lastReconcileMinute = minute
+                Task {
+                    _ = await store.refreshFromDiskIfChanged()
+                    await blocker.reconcile(with: store.schedules, now: value)
+                }
             }
         }
         .onChange(of: store.schedules) { _, schedules in
@@ -47,6 +59,20 @@ struct ContentView: View {
         }
     }
 
+    private var scheduleSnapshot: ScheduleSnapshot {
+        let activeSchedules = store.schedules
+            .filter { $0.shouldBlock(at: now) }
+
+        return ScheduleSnapshot(
+            activeDomains: activeSchedules
+                .flatMap(\.normalizedDomains)
+                .uniqued()
+                .sorted(),
+            shortestActiveSchedule: activeSchedules.min { lhs, rhs in
+                lhs.streakInterval(now: now) < rhs.streakInterval(now: now)
+            }
+        )
+    }
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 6) {
@@ -110,60 +136,106 @@ struct ContentView: View {
     }
 }
 
-private struct SystemStatePanel: View {
-    @ObservedObject var store: ScheduleStore
-    @ObservedObject var blocker: HostsBlocker
+private struct ScheduleSnapshot {
+    let activeDomains: [String]
+    let shortestActiveSchedule: BlockSchedule?
+}
+
+private extension Array where Element: Hashable {
+    func uniqued() -> [Element] {
+        var seen = Set<Element>()
+        return filter { seen.insert($0).inserted }
+    }
+}
+
+private struct FocusTimerPanel: View {
+    let schedule: BlockSchedule?
     let now: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                StateGlyph(kind: overallKind)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(statusLabel)
+                .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
+                .foregroundStyle(FadeBrand.primary.opacity(0.58))
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(primaryText.lowercased())
-                        .font(FadeBrand.ibmPlexMono(size: 17, weight: .bold))
-                        .foregroundStyle(FadeBrand.primary)
-                    Text(secondaryText)
-                        .font(FadeBrand.ibmPlexMono(size: 12))
-                        .foregroundStyle(FadeBrand.primary.opacity(0.62))
-                        .lineLimit(2)
-                }
+            Text(timerText)
+                .font(FadeBrand.joshThick(size: 74))
+                .foregroundStyle(FadeBrand.primary.opacity(0.92))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
 
-                Spacer()
-
-                if isWorking {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Button {
-                    Task {
-                        _ = await store.refreshFromDiskIfChanged()
-                        await blocker.reconcile(with: store.schedules)
-                    }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.plain)
-                .background(FadeBrand.primary.opacity(0.08), in: Circle())
-                .foregroundStyle(FadeBrand.accent)
-                .help("Refresh and Apply")
-            }
+            Text(detailText)
+                .font(FadeBrand.ibmPlexMono(size: 13))
+                .foregroundStyle(FadeBrand.primary.opacity(0.58))
+                .lineLimit(1)
         }
-        .padding(18)
-        .background(FadeBrand.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(24)
+        .background(
+            LinearGradient(
+                colors: [
+                    FadeBrand.surface.opacity(0.96),
+                    FadeBrand.surface.opacity(0.74),
+                    Color(red: 0.90, green: 0.93, blue: 0.98).opacity(0.72)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 8)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: 8)
-                .stroke(FadeBrand.primary.opacity(0.16))
+                .stroke(FadeBrand.primary.opacity(0.14))
         }
         .shadow(color: FadeBrand.primary.opacity(0.08), radius: 18, x: 0, y: 10)
     }
 
-    private var activeDomains: [String] {
-        store.activeDomains(now: now)
+    private var statusLabel: String {
+        schedule == nil ? "no active block" : "current block"
+    }
+
+    private var timerText: String {
+        guard let schedule else {
+            return "00:00:00"
+        }
+        return FadeFormatters.timer(schedule.streakInterval(now: now))
+    }
+
+    private var detailText: String {
+        guard let schedule else {
+            return "your next schedule will start automatically"
+        }
+        return "\(schedule.name) has been running the shortest"
+    }
+}
+
+private struct SystemStatusFooter: View {
+    @ObservedObject var store: ScheduleStore
+    @ObservedObject var blocker: HostsBlocker
+    let activeDomains: [String]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            StateGlyph(kind: overallKind, size: 26)
+
+            Text(primaryText.lowercased())
+                .font(FadeBrand.ibmPlexMono(size: 11, weight: .bold))
+                .foregroundStyle(FadeBrand.primary.opacity(0.52))
+
+            Text(secondaryText)
+                .font(FadeBrand.ibmPlexMono(size: 11))
+                .foregroundStyle(FadeBrand.primary.opacity(0.44))
+                .lineLimit(1)
+
+            Spacer()
+
+            if isWorking {
+                ProgressView()
+                    .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     private var isWorking: Bool {
@@ -200,7 +272,7 @@ private struct SystemStatePanel: View {
             return "\(store.syncStatus.label) - \(blocker.status.label)"
         }
         if activeDomains.isEmpty {
-            return "\(store.storageDescription) is synced. The next schedule will apply automatically."
+            return "\(store.storageDescription) synced"
         }
         return activeDomains.prefix(6).joined(separator: ", ")
     }
@@ -222,12 +294,13 @@ private struct StateGlyph: View {
     }
 
     let kind: Kind
+    var size: CGFloat = 48
 
     var body: some View {
         ZStack {
             Circle()
                 .fill(color.opacity(0.16))
-                .frame(width: 48, height: 48)
+                .frame(width: size, height: size)
 
             if kind == .loading {
                 ProgressView()
@@ -235,7 +308,7 @@ private struct StateGlyph: View {
                     .tint(color)
             } else {
                 Image(systemName: iconName)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: size * 0.42, weight: .semibold))
                     .foregroundStyle(color)
             }
         }
@@ -277,23 +350,11 @@ private struct ScheduleRow: View {
     var body: some View {
         HStack(spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text(schedule.name)
-                        .font(FadeBrand.ibmPlexMono(size: 13, weight: .bold))
-                        .foregroundStyle(FadeBrand.primary)
-                    if schedule.shouldBlock(at: now) {
-                        Text("ON")
-                            .font(FadeBrand.ibmPlexMono(size: 10, weight: .bold))
-                            .foregroundStyle(FadeBrand.accent)
-                    }
-                }
+                Text(schedule.name)
+                    .font(FadeBrand.ibmPlexMono(size: 14, weight: .bold))
+                    .foregroundStyle(FadeBrand.primary)
 
-                Text("\(schedule.start.label) - \(schedule.end.label)")
-                    .font(FadeBrand.joshThick(size: 34))
-                    .foregroundStyle(FadeBrand.primary.opacity(0.9))
-                    .monospacedDigit()
-
-                Text(schedule.domainsText.components(separatedBy: .newlines).filter { $0.isEmpty == false }.joined(separator: ", "))
+                Text(rowSubtitle)
                     .font(FadeBrand.ibmPlexMono(size: 12))
                     .foregroundStyle(FadeBrand.primary.opacity(0.55))
                     .lineLimit(1)
@@ -301,18 +362,22 @@ private struct ScheduleRow: View {
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 12) {
-                Toggle("", isOn: Binding(
-                    get: { schedule.isEnabled },
-                    set: { schedule.setEnabled($0) }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
+            Toggle("", isOn: Binding(
+                get: { schedule.isEnabled },
+                set: { schedule.setEnabled($0) }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
 
-                Text(FadeFormatters.duration(schedule.streakInterval(now: now)))
-                    .font(FadeBrand.ibmPlexMono(size: 11, weight: .bold))
-                    .foregroundStyle(FadeBrand.primary.opacity(0.55))
+            Button(action: editAction) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 30, height: 30)
             }
+            .buttonStyle(.plain)
+            .background(FadeBrand.primary.opacity(0.08), in: Circle())
+            .foregroundStyle(FadeBrand.accent)
+            .help("Edit Schedule")
         }
         .padding(18)
         .background(schedule.shouldBlock(at: now) ? FadeBrand.accent.opacity(0.06) : FadeBrand.surface.opacity(0.92), in: RoundedRectangle(cornerRadius: 8))
@@ -331,6 +396,13 @@ private struct ScheduleRow: View {
             Button("Delete", role: .destructive, action: deleteAction)
         }
         .onTapGesture(perform: editAction)
+    }
+
+    private var rowSubtitle: String {
+        if schedule.isEnabled == false {
+            return "paused"
+        }
+        return "enabled"
     }
 }
 
@@ -363,42 +435,43 @@ private struct ScheduleEditSheet: View {
     let doneAction: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 18) {
             HStack {
-                Text("edit schedule")
-                    .font(FadeBrand.ibmPlexMono(size: 18, weight: .bold))
-                    .foregroundStyle(FadeBrand.primary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("edit schedule")
+                        .font(FadeBrand.ibmPlexMono(size: 18, weight: .bold))
+                        .foregroundStyle(FadeBrand.primary)
+                    Text(summaryText)
+                        .font(FadeBrand.ibmPlexMono(size: 11))
+                        .foregroundStyle(FadeBrand.primary.opacity(0.52))
+                }
+
                 Spacer()
+
                 Button("Done", action: doneAction)
                     .keyboardShortcut(.defaultAction)
                     .tint(FadeBrand.accent)
             }
 
-            TextField("Name", text: $schedule.name)
-                .textFieldStyle(.roundedBorder)
+            HStack(spacing: 12) {
+                TextField("Name", text: $schedule.name)
+                    .textFieldStyle(.roundedBorder)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Domains")
-                    .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
-                    .foregroundStyle(FadeBrand.primary.opacity(0.72))
-                TextEditor(text: $schedule.domainsText)
-                    .font(FadeBrand.ibmPlexMono(size: 13))
-                    .frame(height: 110)
-                    .scrollContentBackground(.hidden)
-                    .background(FadeBrand.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(FadeBrand.primary.opacity(0.16))
-                    }
+                Toggle("Enabled", isOn: Binding(
+                    get: { schedule.isEnabled },
+                    set: { schedule.setEnabled($0) }
+                ))
+                .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
+                .toggleStyle(.switch)
             }
 
-            HStack(spacing: 20) {
+            HStack(spacing: 18) {
                 TimeStepper(title: "Start", time: $schedule.start)
                 TimeStepper(title: "End", time: $schedule.end)
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Days")
+                Text("days")
                     .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
                     .foregroundStyle(FadeBrand.primary.opacity(0.72))
                 HStack(spacing: 8) {
@@ -414,15 +487,42 @@ private struct ScheduleEditSheet: View {
                             }
                         ))
                         .toggleStyle(.button)
+                        .font(FadeBrand.ibmPlexMono(size: 11, weight: .bold))
                     }
                 }
             }
 
-            Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("domains")
+                    .font(FadeBrand.ibmPlexMono(size: 12, weight: .bold))
+                    .foregroundStyle(FadeBrand.primary.opacity(0.72))
+                TextEditor(text: $schedule.domainsText)
+                    .font(FadeBrand.ibmPlexMono(size: 13))
+                    .frame(height: 110)
+                    .scrollContentBackground(.hidden)
+                    .background(FadeBrand.surface, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(FadeBrand.primary.opacity(0.16))
+                    }
+            }
         }
         .padding(24)
-        .frame(width: 560, height: 460)
+        .frame(width: 540, height: 400)
         .background(FadeBrand.background)
+    }
+
+    private var summaryText: String {
+        let state = schedule.isEnabled ? "enabled" : "paused"
+        let domains = enteredDomainsCount == 1 ? "1 domain" : "\(enteredDomainsCount) domains"
+        return "\(state) · \(schedule.start.label) - \(schedule.end.label) · \(domains)"
+    }
+
+    private var enteredDomainsCount: Int {
+        schedule.domainsText
+            .components(separatedBy: CharacterSet(charactersIn: ",\n\t "))
+            .filter { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+            .count
     }
 }
 

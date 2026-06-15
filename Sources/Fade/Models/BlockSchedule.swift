@@ -41,9 +41,7 @@ struct BlockSchedule: Identifiable, Codable, Equatable, Hashable {
             .components(separatedBy: CharacterSet(charactersIn: ",\n\t "))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .compactMap(Self.normalizedDomain)
-            .flatMap { domain in
-                domain.hasPrefix("www.") ? [domain] : [domain, "www.\(domain)"]
-            }
+            .flatMap(Self.expandedDomains)
             .uniqued()
     }
 
@@ -106,6 +104,67 @@ struct BlockSchedule: Identifiable, Codable, Equatable, Hashable {
             return nil
         }
         return value
+    }
+
+    private static func expandedDomains(for domain: String) -> [String] {
+        let base = domain.hasPrefix("www.") ? [domain] : [domain, "www.\(domain)"]
+        let knownAliases: [String: [String]] = [
+            "instagram.com": [
+                "i.instagram.com",
+                "graph.instagram.com",
+                "gateway.instagram.com",
+                "static.cdninstagram.com",
+                "scontent.cdninstagram.com",
+                "scontent-iad3-1.cdninstagram.com",
+                "scontent-bos5-1.cdninstagram.com",
+                "cdninstagram.com",
+                "facebook.com",
+                "www.facebook.com",
+                "static.xx.fbcdn.net",
+                "scontent.xx.fbcdn.net"
+            ],
+            "x.com": [
+                "twitter.com",
+                "www.twitter.com",
+                "api.x.com",
+                "api.twitter.com",
+                "mobile.twitter.com",
+                "tweetdeck.twitter.com",
+                "t.co",
+                "abs.twimg.com",
+                "pbs.twimg.com",
+                "video.twimg.com",
+                "ton.twimg.com",
+                "twimg.com"
+            ],
+            "youtube.com": [
+                "m.youtube.com",
+                "music.youtube.com",
+                "studio.youtube.com",
+                "youtu.be",
+                "youtubei.googleapis.com",
+                "youtube.googleapis.com",
+                "youtube-nocookie.com",
+                "www.youtube-nocookie.com",
+                "googlevideo.com",
+                "ytimg.com",
+                "i.ytimg.com",
+                "s.ytimg.com",
+                "www.gstatic.com"
+            ],
+            "linkedin.com": [
+                "www.linkedin.com",
+                "api.linkedin.com",
+                "platform.linkedin.com",
+                "static.licdn.com",
+                "media.licdn.com",
+                "dms.licdn.com",
+                "licdn.com"
+            ]
+        ]
+
+        let aliases = knownAliases[domain] ?? knownAliases[domain.replacingOccurrences(of: "www.", with: "")] ?? []
+        return base + aliases
     }
 }
 

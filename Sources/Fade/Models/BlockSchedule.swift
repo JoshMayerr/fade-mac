@@ -149,8 +149,7 @@ struct BlockSchedule: Identifiable, Codable, Equatable, Hashable {
                 "googlevideo.com",
                 "ytimg.com",
                 "i.ytimg.com",
-                "s.ytimg.com",
-                "www.gstatic.com"
+                "s.ytimg.com"
             ],
             "linkedin.com": [
                 "www.linkedin.com",

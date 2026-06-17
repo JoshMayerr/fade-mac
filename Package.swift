@@ -8,7 +8,8 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "Fade", targets: ["Fade"])
+        .executable(name: "Fade", targets: ["Fade"]),
+        .executable(name: "fade-hosts-helper", targets: ["FadeHostsHelper"])
     ],
     targets: [
         .executableTarget(
@@ -17,6 +18,10 @@ let package = Package(
             resources: [
                 .process("Resources")
             ]
+        ),
+        .executableTarget(
+            name: "FadeHostsHelper",
+            path: "Sources/FadeHostsHelper"
         )
     ]
 )

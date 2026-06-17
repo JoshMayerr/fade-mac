@@ -25,9 +25,25 @@ Fade ships with two personal schedules:
 
 Fade runs from `dist/Fade.app` as a menu bar app. It does not appear in the Dock.
 
+## Passwordless Hosts Helper
+
+By default, Fade falls back to macOS administrator approval when it needs to edit `/etc/hosts`. For a from-source personal install, you can install a narrow helper so schedule changes do not ask for your password every time:
+
+```sh
+./script/install_hosts_helper.sh
+```
+
+The installer builds `fade-hosts-helper`, installs it at `/usr/local/bin/fade-hosts-helper`, and adds a sudoers rule at `/etc/sudoers.d/fade-hosts-helper` that allows your user to run only that helper without a password. You will need to enter your password once during installation.
+
+To remove it:
+
+```sh
+./script/uninstall_hosts_helper.sh
+```
+
 ## How Blocking Works
 
-When a schedule is active, Fade asks for administrator approval and writes its entries between:
+When a schedule is active, Fade first tries the passwordless helper. If the helper is not installed, Fade asks for administrator approval and writes its entries between:
 
 ```text
 # BEGIN FADE BLOCKS

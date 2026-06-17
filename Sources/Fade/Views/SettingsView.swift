@@ -7,7 +7,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
             FadeLogoView(height: 34)
 
-            Text("Fade uses macOS administrator approval to maintain a marked block in /etc/hosts. This keeps blocking browser-independent and source-friendly.")
+            Text("Fade maintains a marked block in /etc/hosts. Install the passwordless helper to apply schedule changes without repeated administrator prompts.")
                 .font(FadeBrand.ibmPlexMono(size: 12))
                 .foregroundStyle(FadeBrand.primary.opacity(0.64))
                 .fixedSize(horizontal: false, vertical: true)

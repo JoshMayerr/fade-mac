@@ -7,6 +7,7 @@ final class HostsBlocker: ObservableObject {
 
     private let beginMarker = "# BEGIN FADE BLOCKS"
     private let endMarker = "# END FADE BLOCKS"
+    private nonisolated static let helperPath = "/usr/local/bin/fade-hosts-helper"
 
     func reconcile(with schedules: [BlockSchedule], now: Date = Date()) async {
         let scheduledDomains = schedules
@@ -33,19 +34,24 @@ final class HostsBlocker: ObservableObject {
 
         status = .applying(domains.count)
 
-        let block = hostsBlock(for: domains)
-        let script = Self.appleScript(
-            block: block,
-            beginMarker: beginMarker,
-            endMarker: endMarker
-        )
-
         do {
-            try await Self.runAppleScriptWithTimeout(script)
+            try await Self.applyWithPasswordlessHelper(domains: domains)
             lastAppliedDomains = domains
             status = domains.isEmpty ? .cleared(Date()) : .applied(Date(), domains.count)
         } catch {
-            status = .failed(error.localizedDescription)
+            do {
+                let block = hostsBlock(for: domains)
+                let script = Self.appleScript(
+                    block: block,
+                    beginMarker: beginMarker,
+                    endMarker: endMarker
+                )
+                try await Self.runAppleScriptWithTimeout(script)
+                lastAppliedDomains = domains
+                status = domains.isEmpty ? .cleared(Date()) : .applied(Date(), domains.count)
+            } catch {
+                status = .failed(error.localizedDescription)
+            }
         }
     }
 
@@ -68,6 +74,51 @@ final class HostsBlocker: ObservableObject {
         "doh.cleanbrowsing.org",
         "freedns.controld.com"
     ]
+
+    private nonisolated static func applyWithPasswordlessHelper(domains: [String]) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try runPasswordlessHelper(domains: domains)
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(15))
+                throw HostsBlockerError.scriptFailed("Passwordless hosts helper timed out.")
+            }
+
+            do {
+                try await group.next()
+                group.cancelAll()
+            } catch {
+                group.cancelAll()
+                throw error
+            }
+        }
+    }
+
+    private nonisolated static func runPasswordlessHelper(domains: [String]) throws {
+        let process = Process()
+        let stdin = Pipe()
+        let stderr = Pipe()
+
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+        process.arguments = ["-n", helperPath]
+        process.standardInput = stdin
+        process.standardError = stderr
+
+        try process.run()
+
+        let input = domains.joined(separator: "\n") + "\n"
+        stdin.fileHandleForWriting.write(Data(input.utf8))
+        stdin.fileHandleForWriting.closeFile()
+
+        process.waitUntilExit()
+
+        guard process.terminationStatus == 0 else {
+            let data = stderr.fileHandleForReading.readDataToEndOfFile()
+            let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw HostsBlockerError.scriptFailed(message ?? "Passwordless hosts helper is not installed.")
+        }
+    }
 
     private nonisolated static func appleScript(block: String, beginMarker: String, endMarker: String) -> String {
         """
